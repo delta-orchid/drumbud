@@ -217,67 +217,40 @@ def build_patcher():
     lines.append(make_line("obj-length", 0, "obj-prep-len", 0))
     lines.append(make_line("obj-prep-len", 0, "obj-js", 0))
 
+    # 6. live.banks for Push Encoder Pages 1, 2, 3 (configured on load by js)
     boxes.append(make_box({
-        "id": "obj-swing",
-        "maxclass": "live.dial",
-        "varname": "Swing",
-        "numinlets": 1,
-        "numoutlets": 2,
-        "outlettype": ["", "float"],
-        "parameter_enable": 1,
-        "patching_rect": [540.0, 150.0, 44.0, 48.0],
-        "presentation": 1,
-        "presentation_rect": [460.0, 92.0, 48.0, 48.0],
-        "saved_attribute_attributes": {
-            "valueof": {
-                "parameter_longname": "Swing",
-                "parameter_shortname": "Swing",
-                "parameter_type": 0,       # Float
-                "parameter_mmin": 0.0,
-                "parameter_mmax": 100.0,
-                "parameter_unitstyle": 5,  # %
-                "parameter_initial_enable": 1,
-                "parameter_initial": [0.0],
-                "parameter_automatable": 1,
-            }
-        },
-    }))
-    boxes.append(make_box({
-        "id": "obj-prep-swing",
+        "id": "obj-banks",
         "maxclass": "newobj",
-        "text": "prepend swing",
+        "text": "live.banks",
         "numinlets": 1,
         "numoutlets": 1,
         "outlettype": [""],
-        "patching_rect": [540.0, 210.0, 88.0, 22.0],
+        "patching_rect": [260.0, 320.0, 80.0, 22.0],
     }))
-    lines.append(make_line("obj-swing", 0, "obj-prep-swing", 0))
-    lines.append(make_line("obj-prep-swing", 0, "obj-js", 0))
+    lines.append(make_line("obj-js", 0, "obj-banks", 0))
 
-    # 6. live.banks for Push Encoder Pages 1, 2, 3
-    boxes.append(make_box({
-        "id": "obj-banks",
-        "maxclass": "live.banks",
-        "numinlets": 1,
-        "numoutlets": 0,
-        "patching_rect": [260.0, 320.0, 120.0, 22.0],
-        "saved_object_attributes": {
-            "banks": {
-                "0": {
-                    "name": "Pads 1-8",
-                    "parameters": [p[0] for p in PADS[:8]],
-                },
-                "1": {
-                    "name": "Pads 9-16",
-                    "parameters": [p[0] for p in PADS[8:]],
-                },
-                "2": {
-                    "name": "Global",
-                    "parameters": ["Length", "Swing", "-", "-", "-", "-", "-", "-"],
-                },
-            }
+    parameters = {}
+    for idx, (longname, shortname, _note) in enumerate(PADS):
+        parameters["obj-dial-{}".format(idx)] = [longname, shortname, 0]
+    parameters["obj-length"] = ["Length", "Length", 0]
+    parameters["parameterbanks"] = {
+        "0": {
+            "index": 0,
+            "name": "Pads 1-8",
+            "parameters": [p[0] for p in PADS[:8]],
         },
-    }))
+        "1": {
+            "index": 1,
+            "name": "Pads 9-16",
+            "parameters": [p[0] for p in PADS[8:]],
+        },
+        "2": {
+            "index": 2,
+            "name": "Global",
+            "parameters": ["Length", "-", "-", "-", "-", "-", "-", "-"],
+        },
+    }
+    parameters["inherited_shortname"] = 1
 
     return {
         "patcher": {
@@ -298,6 +271,7 @@ def build_patcher():
             "openrect": [0.0, 0.0, 540.0, 169.0],
             "boxes": boxes,
             "lines": lines,
+            "parameters": parameters,
             "dependency_cache": [
                 {
                     "name": "drumbud_engine.js",

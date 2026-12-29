@@ -272,4 +272,24 @@ test("selectDrumPad selects nested Drum Rack pad and chain on Push step sequence
   ]);
 });
 
+test("DrumBud.amxd defines native patcher.parameters.parameterbanks with Length in Bank 3", () => {
+  const fs = require("fs");
+  const path = require("path");
+  const raw = fs.readFileSync(path.join(__dirname, "..", "dist", "DrumBud.amxd"));
+  const ptchIdx = raw.indexOf("ptch");
+  assert.ok(ptchIdx >= 0);
+  const len = raw.readUInt32LE(ptchIdx + 4);
+  const patch = JSON.parse(raw.subarray(ptchIdx + 8, ptchIdx + 8 + len).toString("utf8"));
+  const params = patch.patcher.parameters;
+  assert.ok(params && params.parameterbanks);
+  assert.strictEqual(params["obj-dial-0"][0], "Pad01_Kick");
+  assert.strictEqual(params["obj-length"][0], "Length");
+  assert.strictEqual(params.parameterbanks["0"].name, "Pads 1-8");
+  assert.strictEqual(params.parameterbanks["0"].parameters[0], "Pad01_Kick");
+  assert.strictEqual(params.parameterbanks["1"].name, "Pads 9-16");
+  assert.strictEqual(params.parameterbanks["1"].parameters[0], "Pad09_PedHat");
+  assert.strictEqual(params.parameterbanks["2"].name, "Global");
+  assert.deepStrictEqual(params.parameterbanks["2"].parameters, ["Length", "-", "-", "-", "-", "-", "-", "-"]);
+});
+
 console.log(`All ${passed} tests passed!`);
