@@ -187,17 +187,17 @@ def build_patcher():
         "numoutlets": 3,
         "outlettype": ["", "", "float"],
         "parameter_enable": 1,
-        "num_lines_patching": 1,
-        "num_lines_presentation": 1,
-        "patching_rect": [540.0, 80.0, 96.0, 22.0],
+        "num_lines_patching": 2,
+        "num_lines_presentation": 2,
+        "patching_rect": [540.0, 80.0, 120.0, 40.0],
         "presentation": 1,
-        "presentation_rect": [442.0, 50.0, 84.0, 22.0],
+        "presentation_rect": [442.0, 50.0, 96.0, 40.0],
         "saved_attribute_attributes": {
             "valueof": {
                 "parameter_longname": "Length",
                 "parameter_shortname": "Length",
                 "parameter_type": 2,       # Enum
-                "parameter_enum": ["1 Bar", "2 Bars", "4 Bars"],
+                "parameter_enum": ["1 Bar", "2 Bar", "4 Bar", "8 Bar", "16 Bar"],
                 "parameter_unitstyle": 9,
                 "parameter_initial_enable": 1,
                 "parameter_initial": [0.0],
