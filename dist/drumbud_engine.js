@@ -723,17 +723,8 @@ function length_idx(tabIndex) {
   scheduleFlush();
 }
 
-function swing(pct) {
-  var val = Math.max(0, Math.min(100, Number(pct) || 0));
-  if (state.swingPct === val) return;
-
-  state.swingPct = val;
-  state.pendingGlobal = true;
-  scheduleFlush();
-}
-
 function bang() {
-  // Triggered on live.thisdevice load; no-op until user turns a knob
+  // Banks are persisted natively in patcher.parameters.parameterbanks
 }
 
 // Node.js export for unit testing
@@ -750,6 +741,7 @@ if (typeof module !== "undefined" && module.exports) {
     writePadToClip: writePadToClip,
     selectDrumPad: selectDrumPad,
     pad: pad,
+    bang: bang,
     state: state
   };
 }
