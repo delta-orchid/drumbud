@@ -129,4 +129,19 @@ test("Mocked LOM: resolveTargetClip auto-creates clip on empty selected slot on 
   assert.strictEqual(createdBeats, 8.0);
 });
 
+test("ES5 compatibility: all 16 pads across 1..127 work without Math.imul", () => {
+  const origImul = Math.imul;
+  Math.imul = undefined;
+  try {
+    for (let padIdx = 0; padIdx < 16; padIdx++) {
+      for (let val = 1; val <= 127; val++) {
+        const notes = engine.generatePadNotes(padIdx, val, 4, 25);
+        assert.ok(notes.length > 0, `Pad ${padIdx} val ${val} produced 0 notes`);
+      }
+    }
+  } finally {
+    Math.imul = origImul;
+  }
+});
+
 console.log(`All ${passed} tests passed!`);

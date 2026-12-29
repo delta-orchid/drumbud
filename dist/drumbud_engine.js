@@ -215,15 +215,14 @@ for (i = 0; i < NUM_PADS; i++) {
 
 var debounceTask = null;
 
-// Deterministic PRNG (Mulberry32)
+// Deterministic ES5-safe PRNG (Xorshift32; avoids ES6 Math.imul unsupported in Max js)
 function makeRng(seed) {
-  var a = seed >>> 0;
+  var x = (seed >>> 0) || 1;
   return function () {
-    a |= 0;
-    a = (a + 0x6D2B79F5) | 0;
-    var t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    return (x >>> 0) / 4294967296;
   };
 }
 
@@ -505,17 +504,15 @@ function setClipLength(clip, lengthBars) {
 
 function writePadToClip(clip, padIndex, value, lengthBars, swingPct) {
   var spec = PAD_SPECS[padIndex];
+  var notes = value > 0 ? generatePadNotes(padIndex, value, lengthBars, swingPct) : [];
   var clipEnd = Number(getApiProp(clip, "end_marker")) || 0;
   var searchSpan = Math.max(lengthBars * 4.0, clipEnd, 64.0);
 
   // Overwrite only this pad's MIDI note
   clip.call("remove_notes_extended", spec.note, 1, 0.0, searchSpan);
 
-  if (value > 0) {
-    var notes = generatePadNotes(padIndex, value, lengthBars, swingPct);
-    if (notes.length > 0) {
-      clip.call("add_new_notes", { notes: notes });
-    }
+  if (notes.length > 0) {
+    clip.call("add_new_notes", { notes: notes });
   }
 }
 
