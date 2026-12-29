@@ -20,7 +20,8 @@ var NUM_PADS = 16;
 var STEPS_PER_BAR = 16;
 var STEP_BEATS = 0.25;
 var NOTE_DURATION = 0.2;
-var DEBOUNCE_MS = 50;
+var THROTTLE_MS = 16;
+var CLIP_CACHE_TTL_MS = 250;
 
 var VELOCITY_TIERS = [0, 52, 78, 100, 122];
 
@@ -213,7 +214,14 @@ for (i = 0; i < NUM_PADS; i++) {
   state.padValues.push(0);
 }
 
-var debounceTask = null;
+var throttleTask = null;
+var throttleScheduled = false;
+var lastFlushMs = 0;
+var clipCache = {
+  clip: null,
+  clipEnd: 0,
+  timestamp: 0
+};
 
 // Deterministic ES5-safe PRNG (Xorshift32; avoids ES6 Math.imul unsupported in Max js)
 function makeRng(seed) {
@@ -500,13 +508,38 @@ function setClipLength(clip, lengthBars) {
     clip.set("loop_end", lengthBeats);
     clip.set("end_marker", lengthBeats);
   }
+  clipCache.clipEnd = lengthBeats;
 }
 
-function writePadToClip(clip, padIndex, value, lengthBars, swingPct) {
+function resolveTargetClipCached(lengthBars) {
+  var now = Date.now();
+  if (
+    clipCache.clip &&
+    (now - clipCache.timestamp) < CLIP_CACHE_TTL_MS &&
+    isValidApi(clipCache.clip)
+  ) {
+    return clipCache.clip;
+  }
+  var clip = resolveTargetClip(lengthBars);
+  if (clip) {
+    clipCache.clip = clip;
+    clipCache.clipEnd = Number(getApiProp(clip, "end_marker")) || 0;
+    clipCache.timestamp = now;
+  } else {
+    clipCache.clip = null;
+    clipCache.clipEnd = 0;
+    clipCache.timestamp = 0;
+  }
+  return clip;
+}
+
+function writePadToClip(clip, padIndex, value, lengthBars, swingPct, knownClipEnd) {
   var spec = PAD_SPECS[padIndex];
   var notes = value > 0 ? generatePadNotes(padIndex, value, lengthBars, swingPct) : [];
-  var clipEnd = Number(getApiProp(clip, "end_marker")) || 0;
-  var searchSpan = Math.max(lengthBars * 4.0, clipEnd, 64.0);
+  var clipEnd = (typeof knownClipEnd === "number" && knownClipEnd > 0)
+    ? knownClipEnd
+    : (Number(getApiProp(clip, "end_marker")) || 0);
+  var searchSpan = Math.max(lengthBars * 4.0, clipEnd, 16.0);
 
   // Overwrite only this pad's MIDI note
   clip.call("remove_notes_extended", spec.note, 1, 0.0, searchSpan);
@@ -517,7 +550,7 @@ function writePadToClip(clip, padIndex, value, lengthBars, swingPct) {
 }
 
 function flushPending() {
-  var clip = resolveTargetClip(state.lengthBars);
+  var clip = resolveTargetClipCached(state.lengthBars);
   if (!clip) {
     state.pendingPads = {};
     state.pendingGlobal = false;
@@ -529,7 +562,7 @@ function flushPending() {
     var p;
     for (p = 0; p < NUM_PADS; p++) {
       if (state.padValues[p] > 0) {
-        writePadToClip(clip, p, state.padValues[p], state.lengthBars, state.swingPct);
+        writePadToClip(clip, p, state.padValues[p], state.lengthBars, state.swingPct, clipCache.clipEnd);
       }
     }
   } else {
@@ -537,7 +570,7 @@ function flushPending() {
     for (key in state.pendingPads) {
       if (state.pendingPads.hasOwnProperty(key) && state.pendingPads[key]) {
         var idx = parseInt(key, 10);
-        writePadToClip(clip, idx, state.padValues[idx], state.lengthBars, state.swingPct);
+        writePadToClip(clip, idx, state.padValues[idx], state.lengthBars, state.swingPct, clipCache.clipEnd);
       }
     }
   }
@@ -546,16 +579,33 @@ function flushPending() {
   state.pendingGlobal = false;
 }
 
+function runScheduledFlush() {
+  throttleScheduled = false;
+  lastFlushMs = Date.now();
+  flushPending();
+}
+
 function scheduleFlush() {
   if (typeof Task === "undefined") {
+    lastFlushMs = Date.now();
     flushPending();
     return;
   }
-  if (!debounceTask) {
-    debounceTask = new Task(flushPending, this);
+  var now = Date.now();
+  var elapsed = now - lastFlushMs;
+  if (elapsed >= THROTTLE_MS && !throttleScheduled) {
+    lastFlushMs = now;
+    flushPending();
+    return;
   }
-  debounceTask.cancel();
-  debounceTask.schedule(DEBOUNCE_MS);
+  if (!throttleScheduled) {
+    if (!throttleTask) {
+      throttleTask = new Task(runScheduledFlush, this);
+    }
+    throttleScheduled = true;
+    var delay = Math.max(1, THROTTLE_MS - elapsed);
+    throttleTask.schedule(delay);
+  }
 }
 
 // ============================================================================
@@ -608,6 +658,7 @@ if (typeof module !== "undefined" && module.exports) {
     resolveTargetClip: resolveTargetClip,
     setClipLength: setClipLength,
     writePadToClip: writePadToClip,
+    pad: pad,
     state: state
   };
 }

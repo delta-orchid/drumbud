@@ -144,4 +144,73 @@ test("ES5 compatibility: all 16 pads across 1..127 work without Math.imul", () =
   }
 });
 
+test("writePadToClip uses knownClipEnd without querying end_marker", () => {
+  let getCalls = 0;
+  const mockClip = {
+    get() {
+      getCalls++;
+      return [4.0];
+    },
+    call() {}
+  };
+  engine.writePadToClip(mockClip, 0, 50, 1, 0, 4.0);
+  assert.strictEqual(getCalls, 0);
+});
+
+test("Leading + trailing throttle flushes immediately on first turn and batches rapid turns", () => {
+  const scheduled = [];
+  let clipResolutions = 0;
+  const addCalls = [];
+
+  global.Task = class MockTask {
+    constructor(fn) {
+      this.fn = fn;
+    }
+    schedule(ms) {
+      scheduled.push({ ms, fn: this.fn });
+    }
+    cancel() {}
+  };
+
+  global.LiveAPI = class MockLiveAPI {
+    constructor(path) {
+      this.path = path;
+      this.id = 10;
+      if (path === "live_set view highlighted_clip_slot clip") {
+        this.id = 30;
+        clipResolutions++;
+      }
+    }
+    get(prop) {
+      if (prop === "has_clip" || prop === "is_midi_clip") return [1];
+      if (prop === "end_marker") return [4.0];
+      return [0];
+    }
+    call(method, arg) {
+      if (method === "add_new_notes") addCalls.push(arg);
+    }
+  };
+
+  try {
+    // First turn fires immediately (leading edge)
+    engine.pad(0, 20);
+    assert.strictEqual(addCalls.length, 1);
+    assert.strictEqual(scheduled.length, 0);
+
+    // Rapid second & third turns within 16ms schedule a single trailing task
+    engine.pad(0, 21);
+    engine.pad(0, 22);
+    assert.strictEqual(addCalls.length, 1);
+    assert.strictEqual(scheduled.length, 1);
+
+    // Trailing task fires and reuses cached clip
+    scheduled[0].fn();
+    assert.strictEqual(addCalls.length, 2);
+    assert.strictEqual(clipResolutions, 1);
+  } finally {
+    delete global.Task;
+    delete global.LiveAPI;
+  }
+});
+
 console.log(`All ${passed} tests passed!`);
