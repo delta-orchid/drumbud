@@ -26,22 +26,22 @@ var CLIP_CACHE_TTL_MS = 250;
 var VELOCITY_TIERS = [0, 52, 78, 100, 122];
 
 var PAD_SPECS = [
-  { note: 36, name: "Kick",    role: "kick" },
-  { note: 37, name: "Rim",     role: "rim" },
-  { note: 38, name: "Snare",   role: "snare" },
-  { note: 39, name: "Clap",    role: "clap" },
-  { note: 40, name: "Snare 2", role: "snare_alt" },
-  { note: 41, name: "Low Tom", role: "tom_low" },
-  { note: 42, name: "Cl Hat",  role: "hat_closed" },
-  { note: 43, name: "Lo-Mid",  role: "tom_lowmid" },
-  { note: 44, name: "Ped Hat", role: "hat_pedal" },
-  { note: 45, name: "Mid Tom", role: "tom_mid" },
-  { note: 46, name: "Op Hat",  role: "hat_open" },
-  { note: 47, name: "Hi Tom",  role: "tom_high" },
-  { note: 48, name: "Perc 1",  role: "perc_shaker" },
-  { note: 49, name: "Crash",   role: "crash" },
-  { note: 50, name: "Perc 2",  role: "perc_wood" },
-  { note: 51, name: "Ride",    role: "ride" }
+  { note: 36, varname: "Pad01_Kick",   name: "Kick",    role: "kick" },
+  { note: 37, varname: "Pad02_Rim",    name: "Rim",     role: "rim" },
+  { note: 38, varname: "Pad03_Snare",  name: "Snare",   role: "snare" },
+  { note: 39, varname: "Pad04_Clap",   name: "Clap",    role: "clap" },
+  { note: 40, varname: "Pad05_Snare2", name: "Snare 2", role: "snare_alt" },
+  { note: 41, varname: "Pad06_LowTom", name: "Low Tom", role: "tom_low" },
+  { note: 42, varname: "Pad07_ClHat",  name: "Cl Hat",  role: "hat_closed" },
+  { note: 43, varname: "Pad08_LoMid",  name: "Lo-Mid",  role: "tom_lowmid" },
+  { note: 44, varname: "Pad09_PedHat", name: "Ped Hat", role: "hat_pedal" },
+  { note: 45, varname: "Pad10_MidTom", name: "Mid Tom", role: "tom_mid" },
+  { note: 46, varname: "Pad11_OpHat",  name: "Op Hat",  role: "hat_open" },
+  { note: 47, varname: "Pad12_HiTom",  name: "Hi Tom",  role: "tom_high" },
+  { note: 48, varname: "Pad13_Perc1",  name: "Perc 1",  role: "perc_shaker" },
+  { note: 49, varname: "Pad14_Crash",  name: "Crash",   role: "crash" },
+  { note: 50, varname: "Pad15_Perc2",  name: "Perc 2",  role: "perc_wood" },
+  { note: 51, varname: "Pad16_Ride",   name: "Ride",    role: "ride" }
 ];
 
 // Curated 16-step patterns per role.
@@ -695,6 +695,60 @@ function selectDrumPad(padIndex, ApiCtor) {
   return true;
 }
 
+var padNamesSynced = false;
+
+function formatPadName(rawName, fallback) {
+  if (!rawName || typeof rawName !== "string") return fallback;
+  var s = rawName;
+  // Strip kit/model numbers (e.g., -707, _808, 909, 606, 505) and standalone digits
+  s = s.replace(/(^|[-_\s])\d{2,4}(?=$|[-_\s])/g, " ");
+  // Replace separators with spaces
+  s = s.replace(/[-_]+/g, " ");
+  // Abbreviate common long drum words for Push's ~8-10 char encoder label
+  s = s.replace(/\bhi\s*hat\b|\bhihat\b/gi, "HH");
+  s = s.replace(/\bclosed\b/gi, "Cl");
+  s = s.replace(/\bopen\b/gi, "Op");
+  s = s.replace(/\bpedal\b/gi, "Ped");
+  s = s.replace(/\blow\b/gi, "Lo");
+  s = s.replace(/\bhigh\b/gi, "Hi");
+  s = s.replace(/\btambourine\b/gi, "Tamb");
+  s = s.replace(/\bwoodblock\b/gi, "Wood");
+  s = s.replace(/\btriangle\b/gi, "Tri");
+  s = s.replace(/\bmaracas\b/gi, "Marac");
+  s = s.replace(/\bshaker\b/gi, "Shake");
+  s = s.replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
+  if (!s) return fallback;
+  if (s.length > 10) {
+    s = s.substring(0, 10).replace(/\s+$/g, "");
+  }
+  return s;
+}
+
+function syncPadNamesFromRack(ApiCtor, patcherObj) {
+  var pObj = patcherObj || (typeof this !== "undefined" && this.patcher ? this.patcher : null);
+  if (!pObj || typeof pObj.getnamed !== "function") return false;
+
+  var LiveApiClass = ApiCtor || (typeof LiveAPI !== "undefined" ? LiveAPI : null);
+  if (!LiveApiClass) return false;
+
+  var rack = resolveDrumRackView(ApiCtor);
+  if (!rack) return false;
+
+  var k;
+  for (k = 0; k < NUM_PADS; k++) {
+    var spec = PAD_SPECS[k];
+    var drumPad = new LiveApiClass(rack.rackPath + " drum_pads " + spec.note);
+    var rawName = isValidApi(drumPad) ? String(getApiProp(drumPad, "name") || "") : "";
+    var cleanName = formatPadName(rawName, spec.name);
+    var dialObj = pObj.getnamed(spec.varname);
+    if (dialObj && typeof dialObj.message === "function") {
+      dialObj.message("_parameter_shortname", cleanName);
+    }
+  }
+  padNamesSynced = true;
+  return true;
+}
+
 // ============================================================================
 // Max `js` Message Handlers
 // ============================================================================
@@ -704,6 +758,9 @@ function pad(padIndex, value) {
   var val = Math.max(0, Math.min(127, parseInt(value, 10) || 0));
   if (isNaN(idx) || idx < 0 || idx >= NUM_PADS) return;
 
+  if (!padNamesSynced) {
+    syncPadNamesFromRack();
+  }
   selectDrumPad(idx);
 
   if (state.padValues[idx] === val) return;
@@ -724,7 +781,9 @@ function length_idx(tabIndex) {
 }
 
 function bang() {
-  // Banks are persisted natively in patcher.parameters.parameterbanks
+  // Banks are persisted natively in patcher.parameters.parameterbanks;
+  // sync readable pad names from the track's Drum Rack on load.
+  syncPadNamesFromRack();
 }
 
 // Node.js export for unit testing
@@ -734,6 +793,8 @@ if (typeof module !== "undefined" && module.exports) {
     NUM_PADS: NUM_PADS,
     PAD_SPECS: PAD_SPECS,
     ROLE_PATTERNS: ROLE_PATTERNS,
+    formatPadName: formatPadName,
+    syncPadNamesFromRack: syncPadNamesFromRack,
     generatePadNotes: generatePadNotes,
     generateBarTiers: generateBarTiers,
     resolveTargetClip: resolveTargetClip,

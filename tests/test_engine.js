@@ -292,4 +292,62 @@ test("DrumBud.amxd defines native patcher.parameters.parameterbanks with Length 
   assert.deepStrictEqual(params.parameterbanks["2"].parameters, ["Length", "-", "-", "-", "-", "-", "-", "-"]);
 });
 
+test("formatPadName strips kit numbers and abbreviates long drum names for Push", () => {
+  assert.strictEqual(engine.formatPadName("Kick-707", "Kick"), "Kick");
+  assert.strictEqual(engine.formatPadName("Hihat-707-Closed", "Cl Hat"), "HH Cl");
+  assert.strictEqual(engine.formatPadName("Hihat-707-Open", "Op Hat"), "HH Op");
+  assert.strictEqual(engine.formatPadName("Tom-707-Low", "Low Tom"), "Tom Lo");
+  assert.strictEqual(engine.formatPadName("Tom-707-Mid", "Mid Tom"), "Tom Mid");
+  assert.strictEqual(engine.formatPadName("Cowbell-707", "Perc 2"), "Cowbell");
+  assert.strictEqual(engine.formatPadName("", "Kick"), "Kick");
+});
+
+test("syncPadNamesFromRack updates _parameter_shortname on each live.dial", () => {
+  const renamed = {};
+  const rackPath = "this_device canonical_parent devices 0";
+  const padNames = {
+    36: "Kick-707",
+    37: "Rim-707",
+    38: "Snare-707",
+    39: "Clap-707",
+    42: "Hihat-707-Closed",
+    50: "Cowbell-707"
+  };
+
+  class MockNameLiveAPI {
+    constructor(path) {
+      this.path = path;
+      this.id = 10;
+    }
+    getcount(prop) {
+      return this.path === "this_device canonical_parent" && prop === "devices" ? 1 : 0;
+    }
+    get(prop) {
+      if (prop === "can_have_drum_pads") return [this.path === rackPath ? 1 : 0];
+      if (prop === "name") {
+        const m = this.path.match(/drum_pads (\d+)$/);
+        return [m && padNames[m[1]] ? padNames[m[1]] : ""];
+      }
+      return [0];
+    }
+  }
+
+  const mockPatcher = {
+    getnamed(varname) {
+      return {
+        message(msg, val) {
+          if (msg === "_parameter_shortname") renamed[varname] = val;
+        }
+      };
+    }
+  };
+
+  assert.strictEqual(engine.syncPadNamesFromRack(MockNameLiveAPI, mockPatcher), true);
+  assert.strictEqual(renamed.Pad01_Kick, "Kick");
+  assert.strictEqual(renamed.Pad02_Rim, "Rim");
+  assert.strictEqual(renamed.Pad07_ClHat, "HH Cl");
+  assert.strictEqual(renamed.Pad15_Perc2, "Cowbell");
+  assert.strictEqual(renamed.Pad16_Ride, "Ride"); // fallback when empty
+});
+
 console.log(`All ${passed} tests passed!`);
