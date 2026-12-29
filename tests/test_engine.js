@@ -1,0 +1,132 @@
+"use strict";
+
+const assert = require("assert");
+const engine = require("../src/drumbud_engine.js");
+
+let passed = 0;
+function test(name, fn) {
+  fn();
+  passed++;
+  console.log("  PASS:", name);
+}
+
+console.log("Running DrumBud Engine tests...");
+
+test("16 pad specs map chromatically to MIDI notes 36..51", () => {
+  assert.strictEqual(engine.PAD_SPECS.length, 16);
+  for (let i = 0; i < 16; i++) {
+    assert.strictEqual(engine.PAD_SPECS[i].note, 36 + i);
+  }
+});
+
+test("Value 0 clears notes (returns empty array) for every pad", () => {
+  for (let i = 0; i < 16; i++) {
+    const notes = engine.generatePadNotes(i, 0, 1, 0);
+    assert.deepStrictEqual(notes, []);
+  }
+});
+
+test("Values 1..127 generate valid notes for all 16 pads", () => {
+  for (let padIdx = 0; padIdx < 16; padIdx++) {
+    const expectedPitch = 36 + padIdx;
+    for (let val = 1; val <= 127; val++) {
+      const notes = engine.generatePadNotes(padIdx, val, 1, 0);
+      assert.ok(notes.length > 0, `Pad ${padIdx} val ${val} produced 0 notes`);
+      for (const n of notes) {
+        assert.strictEqual(n.pitch, expectedPitch);
+        assert.ok(n.start_time >= 0 && n.start_time < 4.0, `start_time out of range: ${n.start_time}`);
+        assert.ok(n.velocity >= 1 && n.velocity <= 127, `velocity out of range: ${n.velocity}`);
+        assert.strictEqual(n.mute, 0);
+      }
+    }
+  }
+});
+
+test("Generation is deterministic for identical inputs", () => {
+  const a = engine.generatePadNotes(0, 77, 2, 35);
+  const b = engine.generatePadNotes(0, 77, 2, 35);
+  assert.deepStrictEqual(a, b);
+});
+
+test("Multi-bar generation (2 & 4 bars) spans all bars and Crash hits only on Bar 1", () => {
+  const kick4 = engine.generatePadNotes(0, 1, 4, 0);
+  const maxStart = Math.max(...kick4.map((n) => n.start_time));
+  assert.ok(maxStart >= 12.0 && maxStart < 16.0, `Expected kick in bar 4, maxStart=${maxStart}`);
+
+  const crash4 = engine.generatePadNotes(13, 1, 4, 0); // Pad 14 = Crash (note 49)
+  assert.ok(crash4.every((n) => n.start_time < 4.0), "Crash should only fire in bar 1");
+});
+
+test("Swing shifts odd 16th-note steps without shifting downbeats", () => {
+  // Pad 6 = Closed Hat (note 42), val 2 = accented 16ths (every step)
+  const straight = engine.generatePadNotes(6, 2, 1, 0);
+  const swung100 = engine.generatePadNotes(6, 2, 1, 100);
+  assert.strictEqual(straight.length, swung100.length);
+
+  // Step 0 (downbeat) stays at 0
+  assert.strictEqual(swung100[0].start_time, 0);
+  // Step 1 (odd 16th) shifts from 0.25 to 0.25 + 1/12 = 0.3333
+  assert.strictEqual(straight[1].start_time, 0.25);
+  assert.ok(Math.abs(swung100[1].start_time - 0.3333) < 0.001, `got ${swung100[1].start_time}`);
+});
+
+test("Mocked LOM: writePadToClip overwrites only target pitch and respects value 0", () => {
+  const calls = [];
+  const mockClip = {
+    get(prop) {
+      if (prop === "end_marker") return [4.0];
+      return [0];
+    },
+    call(method, ...args) {
+      calls.push({ method, args });
+    }
+  };
+
+  // Write Kick (pad 0, note 36)
+  engine.writePadToClip(mockClip, 0, 1, 1, 0);
+  assert.strictEqual(calls[0].method, "remove_notes_extended");
+  assert.strictEqual(calls[0].args[0], 36); // pitch
+  assert.strictEqual(calls[0].args[1], 1);  // pitch span = 1
+  assert.strictEqual(calls[1].method, "add_new_notes");
+  assert.ok(calls[1].args[0].notes.every((n) => n.pitch === 36));
+
+  // Clear Kick (val 0) -> only remove_notes_extended, no add_new_notes
+  calls.length = 0;
+  engine.writePadToClip(mockClip, 0, 0, 1, 0);
+  assert.strictEqual(calls.length, 1);
+  assert.strictEqual(calls[0].method, "remove_notes_extended");
+  assert.strictEqual(calls[0].args[0], 36);
+});
+
+test("Mocked LOM: resolveTargetClip auto-creates clip on empty selected slot on same track", () => {
+  let createdBeats = null;
+  let hasClip = 0;
+
+  class MockLiveAPI {
+    constructor(path) {
+      this.path = path;
+      this.id = 100;
+      if (path === "this_device canonical_parent") this.id = 10;
+      if (path === "live_set view highlighted_clip_slot") this.id = 20;
+      if (path === "live_set view highlighted_clip_slot canonical_parent") this.id = 10;
+      if (path === "live_set view highlighted_clip_slot clip") this.id = 30;
+    }
+    get(prop) {
+      if (prop === "has_clip") return [hasClip];
+      if (prop === "is_midi_clip") return [1];
+      return [0];
+    }
+    call(method, arg) {
+      if (method === "create_clip") {
+        createdBeats = arg;
+        hasClip = 1;
+      }
+    }
+  }
+
+  const clip = engine.resolveTargetClip(2, MockLiveAPI);
+  assert.ok(clip !== null);
+  assert.strictEqual(createdBeats, 8.0);
+});
+
+console.log(`All ${passed} tests passed!`);
