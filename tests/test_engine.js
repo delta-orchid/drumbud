@@ -186,6 +186,9 @@ test("Leading + trailing throttle flushes immediately on first turn and batches 
       if (prop === "end_marker") return [4.0];
       return [0];
     }
+    getcount() {
+      return 0;
+    }
     call(method, arg) {
       if (method === "add_new_notes") addCalls.push(arg);
     }
@@ -211,6 +214,62 @@ test("Leading + trailing throttle flushes immediately on first turn and batches 
     delete global.Task;
     delete global.LiveAPI;
   }
+});
+
+test("selectDrumPad selects nested Drum Rack pad and chain on Push step sequencer", () => {
+  const setCalls = [];
+  const nestedRackPath = "this_device canonical_parent devices 1 chains 0 devices 0";
+
+  class MockRackLiveAPI {
+    constructor(path) {
+      this.path = path;
+      this.id = 0;
+      if (path === "this_device canonical_parent") this.id = 10;
+      if (path === "this_device canonical_parent devices 0") this.id = 100;
+      if (path === "this_device canonical_parent devices 1") this.id = 150; // Instrument Rack
+      if (path === "this_device canonical_parent devices 1 chains 0") this.id = 151;
+      if (path === nestedRackPath) this.id = 200; // Nested Drum Rack
+      if (path === `${nestedRackPath} view`) this.id = 201;
+      if (path === `${nestedRackPath} drum_pads 36`) this.id = 360;
+      if (path === `${nestedRackPath} drum_pads 36 chains 0`) this.id = 361;
+      if (path === `${nestedRackPath} drum_pads 38`) this.id = 380;
+      if (path === `${nestedRackPath} drum_pads 38 chains 0`) this.id = 381;
+    }
+    getcount(prop) {
+      if (this.path === "this_device canonical_parent" && prop === "devices") return 2;
+      if (this.path === "this_device canonical_parent devices 1" && prop === "chains") return 1;
+      if (this.path === "this_device canonical_parent devices 1 chains 0" && prop === "devices") return 1;
+      return 0;
+    }
+    get(prop) {
+      if (prop === "can_have_drum_pads") {
+        return [this.path === nestedRackPath ? 1 : 0];
+      }
+      if (prop === "can_have_chains") {
+        return [this.path === "this_device canonical_parent devices 1" ? 1 : 0];
+      }
+      return [0];
+    }
+    set(prop, kind, val) {
+      setCalls.push({ prop, kind, val });
+    }
+  }
+
+  // First selection of pad 0 (Kick, note 36 -> pad id 360)
+  assert.strictEqual(engine.selectDrumPad(0, MockRackLiveAPI), true);
+  assert.deepStrictEqual(setCalls, [
+    { prop: "selected_drum_pad", kind: "id", val: 360 }
+  ]);
+
+  // Turning same pad 0 again does not re-send LOM call
+  assert.strictEqual(engine.selectDrumPad(0, MockRackLiveAPI), false);
+  assert.strictEqual(setCalls.length, 1);
+
+  // Switching to pad 2 (Snare, note 38 -> pad id 380)
+  assert.strictEqual(engine.selectDrumPad(2, MockRackLiveAPI), true);
+  assert.deepStrictEqual(setCalls.slice(1), [
+    { prop: "selected_drum_pad", kind: "id", val: 380 }
+  ]);
 });
 
 console.log(`All ${passed} tests passed!`);

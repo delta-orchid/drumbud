@@ -222,6 +222,12 @@ var clipCache = {
   clipEnd: 0,
   timestamp: 0
 };
+var rackCache = {
+  rackPath: null,
+  view: null,
+  timestamp: 0
+};
+var lastSelectedPadIndex = -1;
 
 // Deterministic ES5-safe PRNG (Xorshift32; avoids ES6 Math.imul unsupported in Max js)
 function makeRng(seed) {
@@ -608,6 +614,87 @@ function scheduleFlush() {
   }
 }
 
+function findDrumRackPathInContainer(containerPath, LiveApiClass, depth) {
+  if (depth > 3) return null;
+  var container = new LiveApiClass(containerPath);
+  if (!isValidApi(container)) return null;
+
+  var count = Number(container.getcount("devices")) || 0;
+  var d;
+  for (d = 0; d < count; d++) {
+    var devPath = containerPath + " devices " + d;
+    var dev = new LiveApiClass(devPath);
+    if (!isValidApi(dev)) continue;
+
+    if (Number(getApiProp(dev, "can_have_drum_pads")) === 1) {
+      return devPath;
+    }
+    if (Number(getApiProp(dev, "can_have_chains")) === 1) {
+      var chainCount = Number(dev.getcount("chains")) || 0;
+      var c;
+      for (c = 0; c < chainCount; c++) {
+        var found = findDrumRackPathInContainer(devPath + " chains " + c, LiveApiClass, depth + 1);
+        if (found) return found;
+      }
+    }
+  }
+  return null;
+}
+
+function resolveDrumRackView(ApiCtor) {
+  var LiveApiClass = ApiCtor || (typeof LiveAPI !== "undefined" ? LiveAPI : null);
+  if (!LiveApiClass) return null;
+
+  var now = Date.now();
+  if (
+    !ApiCtor &&
+    rackCache.view &&
+    rackCache.rackPath &&
+    (now - rackCache.timestamp) < CLIP_CACHE_TTL_MS &&
+    isValidApi(rackCache.view)
+  ) {
+    return { rackPath: rackCache.rackPath, view: rackCache.view };
+  }
+
+  var rackPath = findDrumRackPathInContainer("this_device canonical_parent", LiveApiClass, 0);
+  if (rackPath) {
+    var view = new LiveApiClass(rackPath + " view");
+    if (isValidApi(view)) {
+      rackCache.rackPath = rackPath;
+      rackCache.view = view;
+      rackCache.timestamp = now;
+      return { rackPath: rackPath, view: view };
+    }
+  }
+
+  rackCache.rackPath = null;
+  rackCache.view = null;
+  rackCache.timestamp = now;
+  return null;
+}
+
+function selectDrumPad(padIndex, ApiCtor) {
+  if (padIndex < 0 || padIndex >= NUM_PADS) return false;
+  if (padIndex === lastSelectedPadIndex) return false;
+
+  var LiveApiClass = ApiCtor || (typeof LiveAPI !== "undefined" ? LiveAPI : null);
+  if (!LiveApiClass) return false;
+
+  var rack = resolveDrumRackView(ApiCtor);
+  if (!rack) return false;
+
+  var note = PAD_SPECS[padIndex].note;
+  var padPath = rack.rackPath + " drum_pads " + note;
+  var drumPad = new LiveApiClass(padPath);
+  if (!isValidApi(drumPad)) return false;
+
+  var padId = parseInt(drumPad.id, 10);
+  rack.view.set("selected_drum_pad", "id", padId);
+
+  lastSelectedPadIndex = padIndex;
+  return true;
+}
+
 // ============================================================================
 // Max `js` Message Handlers
 // ============================================================================
@@ -616,6 +703,9 @@ function pad(padIndex, value) {
   var idx = parseInt(padIndex, 10);
   var val = Math.max(0, Math.min(127, parseInt(value, 10) || 0));
   if (isNaN(idx) || idx < 0 || idx >= NUM_PADS) return;
+
+  selectDrumPad(idx);
+
   if (state.padValues[idx] === val) return;
 
   state.padValues[idx] = val;
@@ -658,6 +748,7 @@ if (typeof module !== "undefined" && module.exports) {
     resolveTargetClip: resolveTargetClip,
     setClipLength: setClipLength,
     writePadToClip: writePadToClip,
+    selectDrumPad: selectDrumPad,
     pad: pad,
     state: state
   };
