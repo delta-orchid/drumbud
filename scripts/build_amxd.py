@@ -16,22 +16,22 @@ OUT_AMXD = os.path.join(DIST_DIR, "DrumBud.amxd")
 OUT_JS = os.path.join(DIST_DIR, "drumbud_engine.js")
 
 PADS = [
-    ("Pad01_Kick",   "Kick",    36),
-    ("Pad02_Rim",    "Rim",     37),
-    ("Pad03_Snare",  "Snare",   38),
-    ("Pad04_Clap",   "Clap",    39),
-    ("Pad05_Snare2", "Snare 2", 40),
-    ("Pad06_LowTom", "Low Tom", 41),
-    ("Pad07_ClHat",  "Cl Hat",  42),
-    ("Pad08_LoMid",  "Lo-Mid",  43),
-    ("Pad09_PedHat", "Ped Hat", 44),
-    ("Pad10_MidTom", "Mid Tom", 45),
-    ("Pad11_OpHat",  "Op Hat",  46),
-    ("Pad12_HiTom",  "Hi Tom",  47),
-    ("Pad13_Perc1",  "Perc 1",  48),
-    ("Pad14_Crash",  "Crash",   49),
-    ("Pad15_Perc2",  "Perc 2",  50),
-    ("Pad16_Ride",   "Ride",    51),
+    ("Pad01_Kick",   "Pad1",  36),
+    ("Pad02_Rim",    "Pad2",  37),
+    ("Pad03_Snare",  "Pad3",  38),
+    ("Pad04_Clap",   "Pad4",  39),
+    ("Pad05_Snare2", "Pad5",  40),
+    ("Pad06_LowTom", "Pad6",  41),
+    ("Pad07_ClHat",  "Pad7",  42),
+    ("Pad08_LoMid",  "Pad8",  43),
+    ("Pad09_PedHat", "Pad9",  44),
+    ("Pad10_MidTom", "Pad10", 45),
+    ("Pad11_OpHat",  "Pad11", 46),
+    ("Pad12_HiTom",  "Pad12", 47),
+    ("Pad13_Perc1",  "Pad13", 48),
+    ("Pad14_Crash",  "Pad14", 49),
+    ("Pad15_Perc2",  "Pad15", 50),
+    ("Pad16_Ride",   "Pad16", 51),
 ]
 
 

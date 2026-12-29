@@ -695,60 +695,6 @@ function selectDrumPad(padIndex, ApiCtor) {
   return true;
 }
 
-var padNamesSynced = false;
-
-function formatPadName(rawName, fallback) {
-  if (!rawName || typeof rawName !== "string") return fallback;
-  var s = rawName;
-  // Strip kit/model numbers (e.g., -707, _808, 909, 606, 505) and standalone digits
-  s = s.replace(/(^|[-_\s])\d{2,4}(?=$|[-_\s])/g, " ");
-  // Replace separators with spaces
-  s = s.replace(/[-_]+/g, " ");
-  // Abbreviate common long drum words for Push's ~8-10 char encoder label
-  s = s.replace(/\bhi\s*hat\b|\bhihat\b/gi, "HH");
-  s = s.replace(/\bclosed\b/gi, "Cl");
-  s = s.replace(/\bopen\b/gi, "Op");
-  s = s.replace(/\bpedal\b/gi, "Ped");
-  s = s.replace(/\blow\b/gi, "Lo");
-  s = s.replace(/\bhigh\b/gi, "Hi");
-  s = s.replace(/\btambourine\b/gi, "Tamb");
-  s = s.replace(/\bwoodblock\b/gi, "Wood");
-  s = s.replace(/\btriangle\b/gi, "Tri");
-  s = s.replace(/\bmaracas\b/gi, "Marac");
-  s = s.replace(/\bshaker\b/gi, "Shake");
-  s = s.replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "");
-  if (!s) return fallback;
-  if (s.length > 10) {
-    s = s.substring(0, 10).replace(/\s+$/g, "");
-  }
-  return s;
-}
-
-function syncPadNamesFromRack(ApiCtor, patcherObj) {
-  var pObj = patcherObj || (typeof this !== "undefined" && this.patcher ? this.patcher : null);
-  if (!pObj || typeof pObj.getnamed !== "function") return false;
-
-  var LiveApiClass = ApiCtor || (typeof LiveAPI !== "undefined" ? LiveAPI : null);
-  if (!LiveApiClass) return false;
-
-  var rack = resolveDrumRackView(ApiCtor);
-  if (!rack) return false;
-
-  var k;
-  for (k = 0; k < NUM_PADS; k++) {
-    var spec = PAD_SPECS[k];
-    var drumPad = new LiveApiClass(rack.rackPath + " drum_pads " + spec.note);
-    var rawName = isValidApi(drumPad) ? String(getApiProp(drumPad, "name") || "") : "";
-    var cleanName = formatPadName(rawName, spec.name);
-    var dialObj = pObj.getnamed(spec.varname);
-    if (dialObj && typeof dialObj.message === "function") {
-      dialObj.message("_parameter_shortname", cleanName);
-    }
-  }
-  padNamesSynced = true;
-  return true;
-}
-
 // ============================================================================
 // Max `js` Message Handlers
 // ============================================================================
@@ -758,9 +704,6 @@ function pad(padIndex, value) {
   var val = Math.max(0, Math.min(127, parseInt(value, 10) || 0));
   if (isNaN(idx) || idx < 0 || idx >= NUM_PADS) return;
 
-  if (!padNamesSynced) {
-    syncPadNamesFromRack();
-  }
   selectDrumPad(idx);
 
   if (state.padValues[idx] === val) return;
@@ -781,9 +724,7 @@ function length_idx(tabIndex) {
 }
 
 function bang() {
-  // Banks are persisted natively in patcher.parameters.parameterbanks;
-  // sync readable pad names from the track's Drum Rack on load.
-  syncPadNamesFromRack();
+  // Banks are persisted natively in patcher.parameters.parameterbanks
 }
 
 // Node.js export for unit testing
@@ -793,8 +734,6 @@ if (typeof module !== "undefined" && module.exports) {
     NUM_PADS: NUM_PADS,
     PAD_SPECS: PAD_SPECS,
     ROLE_PATTERNS: ROLE_PATTERNS,
-    formatPadName: formatPadName,
-    syncPadNamesFromRack: syncPadNamesFromRack,
     generatePadNotes: generatePadNotes,
     generateBarTiers: generateBarTiers,
     resolveTargetClip: resolveTargetClip,
