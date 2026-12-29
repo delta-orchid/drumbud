@@ -23,8 +23,6 @@ var NOTE_DURATION = 0.2;
 var THROTTLE_MS = 16;
 var CLIP_CACHE_TTL_MS = 250;
 
-var VELOCITY_TIERS = [0, 52, 78, 100, 122];
-
 var PAD_SPECS = [
   { note: 36, varname: "Pad01_Kick",   name: "Kick",    role: "kick" },
   { note: 37, varname: "Pad02_Rim",    name: "Rim",     role: "rim" },
@@ -43,162 +41,6 @@ var PAD_SPECS = [
   { note: 50, varname: "Pad15_Perc2",  name: "Perc 2",  role: "perc_wood" },
   { note: 51, varname: "Pad16_Ride",   name: "Ride",    role: "ride" }
 ];
-
-// Curated 16-step patterns per role.
-// Digits: 0 = rest, 1 = ghost (52), 2 = soft (78), 3 = medium (100), 4 = accent (122).
-var ROLE_PATTERNS = {
-  kick: [
-    "4000400040004000", // 1: Four on the floor
-    "4000000040000000", // 2: Half-time / 1 & 3
-    "4000002000400000", // 3: Boom-bap classic
-    "4002004000204000", // 4: Funky syncopated
-    "4000004000400020", // 5: Breakbeat / Amen-ish
-    "4000000000400200", // 6: Sparse trap
-    "4000004040000020", // 7: Electro
-    "4002000040000200", // 8: UK Garage 2-step
-    "4000400040004020", // 9: House w/ pickup
-    "4020004000200040", // 10: Broken beat
-    "4000000200400000", // 11: Deep dub
-    "4000400240004010"  // 12: Driving techno
-  ],
-  rim: [
-    "0000400000004000", // 1: 2 & 4
-    "3003003000303000", // 2: Son clave
-    "3003000300300300", // 3: Rumba-ish
-    "0020003000200030", // 4: Offbeat perc
-    "0000300102003000", // 5: Syncopated rim
-    "0030000000300200", // 6: Minimal clicks
-    "2000300200203001", // 7: Afro-tech
-    "0001003001003020"  // 8: Ghosted rim
-  ],
-  snare: [
-    "0000400000004000", // 1: Classic 2 & 4
-    "0000000040000000", // 2: Half-time (beat 3)
-    "0000400101004001", // 3: Boom-bap w/ ghosts
-    "0000400202004020", // 4: Breakbeat
-    "0000400000004012", // 5: 2 & 4 w/ end fill
-    "0000300001004000", // 6: Pocket snare
-    "0000401000204000", // 7: Funky ghost
-    "0000000040010120", // 8: Trap half-time
-    "0000400000300040", // 9: Reggaeton / dembow feel
-    "0020400000204002"  // 10: Jungle / DnB
-  ],
-  clap: [
-    "0000400000004000", // 1: 2 & 4
-    "0000000040000000", // 2: Half-time
-    "0000400000004002", // 3: 2 & 4 w/ pickup
-    "0000400200004000", // 4: House double clap
-    "0000000000004020", // 5: Beat 4 accent
-    "0002400000024000", // 6: Pre-clap flam
-    "0020000000200000", // 7: Syncopated clap
-    "0000400000204001"  // 8: Groovy clap
-  ],
-  snare_alt: [
-    "0000000102000001", // 1: Pure ghost notes
-    "0010002000100020", // 2: Offbeat chatter
-    "0000300000003020", // 3: Layered 2 & 4
-    "0102010001020102", // 4: Rolling ghosts
-    "0000002000000230", // 5: Turnaround accents
-    "0020000002000030"  // 6: Sparse alt hits
-  ],
-  tom_low: [
-    "3000002000003000", // 1: Tribal pulse
-    "0030000030000020", // 2: Syncopated low
-    "3002003000200000", // 3: Electro tom
-    "0000002000000032", // 4: Bar-end low fill
-    "2000200020002020", // 5: Minimalist tom
-    "0002003000020030"  // 6: Rolling 3-over-4
-  ],
-  hat_closed: [
-    "3030303030303030", // 1: Straight 8ths
-    "3131313131313131", // 2: Accented 16ths
-    "0030003000300030", // 3: Classic offbeat 8ths
-    "3221322132213221", // 4: Dynamic 16ths
-    "3020302230203022", // 5: Trap bounce
-    "3230323032303230", // 6: Shuffle 8th/16th
-    "0031003100310031", // 7: House offbeat w/ tail
-    "3333333333333333", // 8: Driving 16ths
-    "3002300230023002", // 9: Dotted 8th feel
-    "3121312231213231"  // 10: Breakbeat hats
-  ],
-  tom_lowmid: [
-    "0020003000200000", // 1: Answer to low tom
-    "0000200000200300", // 2: Syncopated mid-low
-    "0200020002000230", // 3: Offbeat pulse
-    "0000000200002030", // 4: End-of-bar roll
-    "2020002020002000", // 5: Afro-latin
-    "0030020000300200"  // 6: Dotted groove
-  ],
-  hat_pedal: [
-    "0000200000002000", // 1: Chick on 2 & 4
-    "0020002000200020", // 2: Offbeat pedal
-    "2000200020002000", // 3: Quarter-note pulse
-    "0000200100002001", // 4: Jazz/swing chick
-    "0020000000200000", // 5: Sparse pedal
-    "0101010101010101"  // 6: Soft 8th ticks
-  ],
-  tom_mid: [
-    "0003002000030020", // 1: Syncopated mid
-    "0000030000000320", // 2: Melodic response
-    "2000020020000230", // 3: Driving mid
-    "0020002000200230", // 4: Tribal roll
-    "0000000000203020", // 5: Beat 4 fill
-    "3000000300000300"  // 6: Poly-tom
-  ],
-  hat_open: [
-    "0030003000300030", // 1: Classic disco/house upbeats
-    "0000003000000030", // 2: Beats 2& and 4&
-    "0000000000000030", // 3: Beat 4& lift
-    "0030000000300000", // 4: Beats 1& and 3&
-    "0000003000000000", // 5: Beat 2& accent
-    "0020003000200030", // 6: Dynamic upbeats
-    "0000000000300030", // 7: Second-half lift
-    "3000003000000030"  // 8: Downbeat + upbeats
-  ],
-  tom_high: [
-    "0000000200000032", // 1: High turnaround
-    "0200002002000020", // 2: Syncopated high
-    "0002000200020030", // 3: Pre-beat ticks
-    "0000000000003220", // 4: End fill
-    "2002002000200000", // 5: Tribal high
-    "0001020000010230"  // 6: Ghosted high tom
-  ],
-  perc_shaker: [
-    "2121212121212121", // 1: Classic 16th shaker
-    "1212121212121212", // 2: Offbeat accented shaker
-    "2020202020202020", // 3: 8th shaker
-    "0020002000200020", // 4: Upbeat tambourine
-    "2131213121312131", // 5: Backbeat accented shaker
-    "2012201220122012", // 6: Samba/Latin shaker
-    "0120012001200120", // 7: Swung shaker feel
-    "3112311231123112"  // 8: Driving perc
-  ],
-  crash: [
-    "4000000000000000", // 1: Beat 1 crash
-    "4000000030000000", // 2: Beat 1 & 3
-    "0000000040000000", // 3: Half-time crash
-    "3000000000000020", // 4: Crash + soft tail
-    "4000000000000000"  // 5: Phrase crash
-  ],
-  perc_wood: [
-    "3003003000300000", // 1: Clave / woodblock
-    "0030030030003000", // 2: Reverse clave
-    "3020302030203020", // 3: Cowbell 8ths
-    "0020002002002020", // 4: Syncopated bongo
-    "3000203000200030", // 5: House cowbell
-    "0203002002030020"  // 6: Afro-perc
-  ],
-  ride: [
-    "3020302030203020", // 1: Straight 8th ride
-    "3021302130213021", // 2: Jazz skip-note ride
-    "0030003000300030", // 3: Offbeat ride
-    "3231323132313231", // 4: Driving 16th ride
-    "4020302040203020", // 5: Bell on 1 & 3
-    "3002300230023002", // 6: Syncopated ride
-    "3121312131213121", // 7: Breakbeat ride
-    "0030300000303020"  // 8: Broken ride
-  ]
-};
 
 // State
 var state = {
@@ -269,18 +111,6 @@ function euclidean(pulses, steps, rotation) {
     rotated.push(pattern[(k - rot + steps) % steps]);
   }
   return rotated;
-}
-
-function parsePatternString(str) {
-  var out = [];
-  var k;
-  for (k = 0; k < STEPS_PER_BAR; k++) {
-    var ch = k < str.length ? str.charAt(k) : "0";
-    var tier = parseInt(ch, 10);
-    if (isNaN(tier) || tier < 0 || tier > 4) tier = 0;
-    out.push(tier);
-  }
-  return out;
 }
 
 function normalizeLengthBars(lengthBars) {
@@ -683,7 +513,6 @@ if (typeof module !== "undefined" && module.exports) {
     BASE_NOTE: BASE_NOTE,
     NUM_PADS: NUM_PADS,
     PAD_SPECS: PAD_SPECS,
-    ROLE_PATTERNS: ROLE_PATTERNS,
     generatePatternSteps: generatePatternSteps,
     generatePadNotes: generatePadNotes,
     resolveTargetClip: resolveTargetClip,
