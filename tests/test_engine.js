@@ -48,19 +48,43 @@ test("Generation is deterministic for identical inputs", () => {
   assert.deepStrictEqual(a, b);
 });
 
-test("Multi-bar generation (2 & 4 bars) spans all bars and Crash hits only on Bar 1", () => {
-  const kick4 = engine.generatePadNotes(0, 1, 4, 0);
-  const maxStart = Math.max(...kick4.map((n) => n.start_time));
-  assert.ok(maxStart >= 12.0 && maxStart < 16.0, `Expected kick in bar 4, maxStart=${maxStart}`);
+test("All 16 pads share the exact same 127 patterns (differing only by pitch)", () => {
+  const base = engine.generatePadNotes(0, 42, 4, 0);
+  for (let p = 1; p < 16; p++) {
+    const other = engine.generatePadNotes(p, 42, 4, 0);
+    assert.strictEqual(other.length, base.length);
+    for (let i = 0; i < base.length; i++) {
+      assert.strictEqual(other[i].start_time, base[i].start_time);
+      assert.strictEqual(other[i].velocity, base[i].velocity);
+      assert.strictEqual(other[i].pitch, 36 + p);
+    }
+  }
+});
 
-  const crash4 = engine.generatePadNotes(13, 1, 4, 0); // Pad 14 = Crash (note 49)
-  assert.ok(crash4.every((n) => n.start_time < 4.0), "Crash should only fire in bar 1");
+test("Patterns ascend monotonically in density from 1 (sparsest) to 127 (densest) across 1..16 bars", () => {
+  for (const bars of [1, 2, 4, 8, 16]) {
+    let prevCount = 0;
+    for (let val = 1; val <= 127; val++) {
+      const notes = engine.generatePadNotes(0, val, bars, 0);
+      assert.ok(notes.length >= prevCount, `bars=${bars} val=${val} decreased density`);
+      prevCount = notes.length;
+    }
+    assert.strictEqual(engine.generatePadNotes(0, 1, bars, 0).length, 1);
+    assert.strictEqual(engine.generatePadNotes(0, 127, bars, 0).length, bars * 16);
+  }
+});
+
+test("Patterns differ based on bar length (not just tiled 1-bar loops)", () => {
+  const bar1 = engine.generatePatternSteps(35, 1).map((s) => s.step);
+  const bar4 = engine.generatePatternSteps(35, 4).map((s) => s.step);
+  const tiled = [...bar1, ...bar1.map((s) => s + 16), ...bar1.map((s) => s + 32), ...bar1.map((s) => s + 48)];
+  assert.notDeepStrictEqual(bar4, tiled);
 });
 
 test("Swing shifts odd 16th-note steps without shifting downbeats", () => {
-  // Pad 6 = Closed Hat (note 42), val 2 = accented 16ths (every step)
-  const straight = engine.generatePadNotes(6, 2, 1, 0);
-  const swung100 = engine.generatePadNotes(6, 2, 1, 100);
+  // Value 127 hits every 16th note
+  const straight = engine.generatePadNotes(6, 127, 1, 0);
+  const swung100 = engine.generatePadNotes(6, 127, 1, 100);
   assert.strictEqual(straight.length, swung100.length);
 
   // Step 0 (downbeat) stays at 0
@@ -292,6 +316,8 @@ test("DrumBud.amxd defines native patcher.parameters.parameterbanks with Length 
   assert.strictEqual(params.parameterbanks["1"].parameters[0], "Pad09_PedHat");
   assert.strictEqual(params.parameterbanks["2"].name, "Global");
   assert.deepStrictEqual(params.parameterbanks["2"].parameters, ["Length", "-", "-", "-", "-", "-", "-", "-"]);
+  const lenBox = patch.patcher.boxes.find((b) => b.box.id === "obj-length");
+  assert.deepStrictEqual(lenBox.box.saved_attribute_attributes.valueof.parameter_enum, ["1 Bar", "2 Bar", "4 Bar", "8 Bar", "16 Bar"]);
 });
 
 console.log(`All ${passed} tests passed!`);

@@ -283,159 +283,108 @@ function parsePatternString(str) {
   return out;
 }
 
-function generateBarTiers(padIndex, value) {
-  if (value <= 0) {
-    return [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+function normalizeLengthBars(lengthBars) {
+  if (lengthBars === 2 || lengthBars === 4 || lengthBars === 8 || lengthBars === 16) {
+    return lengthBars;
   }
-  var spec = PAD_SPECS[padIndex];
-  var library = ROLE_PATTERNS[spec.role] || ROLE_PATTERNS.perc_wood;
-  var libLen = library.length;
-
-  // Values 1..libLen return the pure curated patterns directly.
-  if (value <= libLen) {
-    return parsePatternString(library[value - 1]);
-  }
-
-  // Values (libLen + 1)..127 blend a curated base groove with deterministic
-  // Euclidean / syncopated variations and velocity shaping.
-  var rng = makeRng((padIndex + 1) * 4099 + value * 131);
-  var baseIdx = (value - 1) % libLen;
-  var tiers = parsePatternString(library[baseIdx]);
-
-  var variationMode = Math.floor((value - libLen - 1) / libLen) % 4;
-  var k;
-
-  if (variationMode === 0) {
-    // Subtle ghost-note & accent mutation on top of base groove
-    for (k = 0; k < STEPS_PER_BAR; k++) {
-      if (tiers[k] === 0 && rng() < 0.16 && spec.role !== "crash") {
-        tiers[k] = 1; // add ghost
-      } else if (tiers[k] > 0 && rng() < 0.18) {
-        tiers[k] = Math.max(1, Math.min(4, tiers[k] + (rng() < 0.5 ? -1 : 1)));
-      }
-    }
-  } else if (variationMode === 1) {
-    // Euclidean rhythm blended with base anchors
-    var minPulses = spec.role === "crash" ? 1 : (spec.role === "hat_closed" || spec.role === "perc_shaker" ? 5 : 2);
-    var maxPulses = spec.role === "crash" ? 2 : (spec.role === "hat_closed" || spec.role === "perc_shaker" ? 13 : 7);
-    var pulses = minPulses + Math.floor(rng() * (maxPulses - minPulses + 1));
-    var rot = Math.floor(rng() * 8);
-    var euc = euclidean(pulses, STEPS_PER_BAR, rot);
-    for (k = 0; k < STEPS_PER_BAR; k++) {
-      if (euc[k] === 1) {
-        tiers[k] = (k % 4 === 0) ? 4 : (k % 2 === 0 ? 3 : 2);
-      } else if (rng() < 0.5) {
-        tiers[k] = 0;
-      }
-    }
-  } else if (variationMode === 2) {
-    // Half-bar rotation / call-and-response shift
-    var shift = (Math.floor(rng() * 3) + 1) * 2; // shift by 2, 4, or 6 steps
-    var shifted = [];
-    for (k = 0; k < STEPS_PER_BAR; k++) {
-      shifted.push(tiers[(k - shift + STEPS_PER_BAR) % STEPS_PER_BAR]);
-    }
-    tiers = shifted;
-    if (spec.role === "kick" && tiers[0] === 0) tiers[0] = 4;
-  } else {
-    // Syncopated density scaling
-    var density = 0.25 + (value / 127.0) * 0.55;
-    if (spec.role === "crash") density = 0.12;
-    for (k = 0; k < STEPS_PER_BAR; k++) {
-      if (tiers[k] === 0 && rng() < density * 0.45) {
-        tiers[k] = rng() < 0.35 ? 2 : 1;
-      } else if (tiers[k] > 0 && tiers[k] < 4 && rng() < 0.22) {
-        tiers[k] = 0;
-      }
-    }
-  }
-
-  // Ensure at least one hit when value > 0
-  var hasHit = false;
-  for (k = 0; k < STEPS_PER_BAR; k++) {
-    if (tiers[k] > 0) {
-      hasHit = true;
-      break;
-    }
-  }
-  if (!hasHit) {
-    tiers[0] = 4;
-  }
-
-  return tiers;
+  return 1;
 }
 
-function applyTurnaround(tiers, role, value) {
-  var out = tiers.slice();
-  var rng = makeRng(value * 997 + 73);
-  if (role === "snare" || role === "snare_alt") {
-    // Beat 4 turnaround fill
-    out[12] = Math.max(out[12], 3);
-    if (rng() < 0.7) out[14] = 2;
-    if (rng() < 0.85) out[15] = 3;
-  } else if (role === "tom_low" || role === "tom_lowmid" || role === "tom_mid" || role === "tom_high") {
-    out[13] = 2;
-    out[14] = 3;
-    out[15] = 4;
-  } else if (role === "kick") {
-    // Subtle pickup on 4& or 4a
-    if (rng() < 0.65) out[14] = 3;
-    else out[15] = 2;
-  } else if (role === "hat_open") {
-    // Open hat lift into bar 1
-    out[14] = 3;
-  } else if (role === "hat_closed") {
-    out[14] = 0;
-    out[15] = 0;
+/**
+ * Generates an identical, density-ascending rhythm for any pad given (value, lengthBars).
+ * - value 0: empty []
+ * - value 1: 1 hit (least dense)
+ * - value 127: totalSteps hits (most dense)
+ * - Different lengthBars (1, 2, 4, 8, 16) produce distinct multi-bar phrases.
+ */
+function generatePatternSteps(value, lengthBars) {
+  if (value <= 0) return [];
+  var v = Math.max(1, Math.min(127, Math.floor(value)));
+  var bars = normalizeLengthBars(lengthBars);
+  var totalSteps = bars * STEPS_PER_BAR;
+  var targetHits = Math.max(1, Math.min(totalSteps, Math.round(1 + ((v - 1) / 126.0) * (totalSteps - 1))));
+
+  var rng = makeRng(v * 7919 + bars * 104729);
+  var euc = euclidean(targetHits, totalSteps, (v * 3 + bars) % totalSteps);
+  var scored = [];
+  var s;
+
+  for (s = 0; s < totalSteps; s++) {
+    var posInBar = s % STEPS_PER_BAR;
+    var barIdx = Math.floor(s / STEPS_PER_BAR);
+    var score = 0;
+
+    // Metric hierarchy
+    if (posInBar === 0) score += 3.0;
+    else if (posInBar % 4 === 0) score += 2.0;
+    else if (posInBar % 2 === 0) score += 1.0;
+    else score += 0.2;
+
+    // Phrase-level Euclidean affinity
+    if (euc[s] === 1) score += 2.5;
+
+    // Multi-bar phrase evolution (distinct per bar length)
+    if (bars > 1) {
+      if (barIdx === bars - 1 && posInBar >= 12) {
+        score += 0.7; // end-of-phrase fill bias
+      } else if (barIdx % 2 === 1 && posInBar % 4 === 2) {
+        score += 0.4; // call-and-response offbeat on even bars
+      }
+    }
+
+    // Deterministic per-(value, lengthBars) variation
+    score += rng() * 2.2;
+    scored.push({ step: s, score: score });
+  }
+
+  scored.sort(function (a, b) {
+    return b.score - a.score;
+  });
+
+  var chosen = scored.slice(0, targetHits);
+  chosen.sort(function (a, b) {
+    return a.step - b.step;
+  });
+
+  var out = [];
+  var i;
+  for (i = 0; i < chosen.length; i++) {
+    var st = chosen[i].step;
+    var m = st % STEPS_PER_BAR;
+    var vel = m === 0 ? 122 : (m % 4 === 0 ? 105 : (m % 2 === 0 ? 88 : 66));
+    out.push({ step: st, velocity: vel });
   }
   return out;
 }
 
 /**
  * Generates an array of Live MIDI note objects for a given pad, value, length, and swing.
- * Each note object: { pitch, start_time, duration, velocity, mute }
+ * All pads share the exact same 127 patterns; only pitch (36 + padIndex) differs.
  */
 function generatePadNotes(padIndex, value, lengthBars, swingPct) {
   if (padIndex < 0 || padIndex >= NUM_PADS || value <= 0) {
     return [];
   }
-  var bars = (lengthBars === 2 || lengthBars === 4) ? lengthBars : 1;
   var swing = Math.max(0, Math.min(100, swingPct || 0));
-  // Max triplet swing offset on odd 16th notes: 1/3 - 1/4 = 1/12 beat
   var swingOffset = (swing / 100.0) * (1.0 / 12.0);
-
-  var spec = PAD_SPECS[padIndex];
-  var baseTiers = generateBarTiers(padIndex, value);
+  var pitch = PAD_SPECS[padIndex].note;
+  var steps = generatePatternSteps(value, lengthBars);
   var notes = [];
-  var b, s;
+  var i;
 
-  for (b = 0; b < bars; b++) {
-    var barTiers = baseTiers;
-    // Crash only hits on Bar 1 of a multi-bar phrase
-    if (spec.role === "crash" && b > 0) {
-      continue;
+  for (i = 0; i < steps.length; i++) {
+    var st = steps[i].step;
+    var stepTime = st * STEP_BEATS;
+    if (st % 2 === 1) {
+      stepTime += swingOffset;
     }
-    // Apply subtle turnaround on the last bar when length > 1
-    if (bars > 1 && b === bars - 1) {
-      barTiers = applyTurnaround(baseTiers, spec.role, value);
-    }
-
-    for (s = 0; s < STEPS_PER_BAR; s++) {
-      var tier = barTiers[s];
-      if (tier > 0) {
-        var stepTime = (b * STEPS_PER_BAR + s) * STEP_BEATS;
-        if (s % 2 === 1) {
-          stepTime += swingOffset;
-        }
-        notes.push({
-          pitch: spec.note,
-          start_time: Math.round(stepTime * 10000) / 10000,
-          duration: NOTE_DURATION,
-          velocity: VELOCITY_TIERS[tier],
-          mute: 0
-        });
-      }
-    }
+    notes.push({
+      pitch: pitch,
+      start_time: Math.round(stepTime * 10000) / 10000,
+      duration: NOTE_DURATION,
+      velocity: steps[i].velocity,
+      mute: 0
+    });
   }
 
   return notes;
@@ -715,7 +664,8 @@ function pad(padIndex, value) {
 
 function length_idx(tabIndex) {
   var idx = parseInt(tabIndex, 10);
-  var bars = idx === 1 ? 2 : (idx === 2 ? 4 : 1);
+  var barMap = [1, 2, 4, 8, 16];
+  var bars = (idx >= 0 && idx < barMap.length) ? barMap[idx] : 1;
   if (state.lengthBars === bars) return;
 
   state.lengthBars = bars;
@@ -734,8 +684,8 @@ if (typeof module !== "undefined" && module.exports) {
     NUM_PADS: NUM_PADS,
     PAD_SPECS: PAD_SPECS,
     ROLE_PATTERNS: ROLE_PATTERNS,
+    generatePatternSteps: generatePatternSteps,
     generatePadNotes: generatePadNotes,
-    generateBarTiers: generateBarTiers,
     resolveTargetClip: resolveTargetClip,
     setClipLength: setClipLength,
     writePadToClip: writePadToClip,
