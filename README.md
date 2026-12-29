@@ -2,7 +2,7 @@
 
 # 🥁 DrumBud
 
-**Turn Push encoders to generate, overwrite, and explore density-ascending drum patterns directly inside Ableton Live 12 MIDI clips.**
+**Turn Push encoders to generate and explore density-ascending drum patterns directly inside Ableton Live 12 MIDI clips.**
 
 [![Ableton Live](https://img.shields.io/badge/Ableton%20Live-12-black.svg?style=flat-square)](https://www.ableton.com/en/live/)
 [![Push 3](https://img.shields.io/badge/Push%203-Standalone%20Ready-emerald.svg?style=flat-square)](https://www.ableton.com/en/push/)
